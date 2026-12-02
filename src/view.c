@@ -90,7 +90,7 @@ void view_print_board(const TaskBoard *board) {
     }
 
     const TaskStatus cols[3] = { STATUS_TODO, STATUS_WORK, STATUS_DONE };
-    printf("\n==================== ДОСКА ЗАДАЧ ====================\n");
+    printf("\n==================== ДОСКА ЗАДАЧ ====================");
 
     for (size_t c = 0; c < 3; ++c) {
         printf("\n[%s]\n", status_label(cols[c]));
