@@ -1,5 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,13 +24,12 @@ static const char *priority_label(TaskPriority prio) {
 
 static void current_date_iso(char out[DATE_LEN + 1]) {
     time_t now = time(NULL);
-    struct tm tm_now;
-#if defined(_WIN32)
-    localtime_s(&tm_now, &now);
-#else
-    localtime_r(&now, &tm_now);
-#endif
-    strftime(out, DATE_LEN + 1, "%Y-%m-%d", &tm_now);
+    struct tm *tm_now = localtime(&now);
+    if (!tm_now) {
+        snprintf(out, DATE_LEN + 1, "1970-01-01");
+        return;
+    }
+    strftime(out, DATE_LEN + 1, "%Y-%m-%d", tm_now);
 }
 
 static const Task **build_ptr_array(const TaskBoard *board) {
