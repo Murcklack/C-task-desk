@@ -1,84 +1,83 @@
-#include <errno.h>
-#include <limits.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "board.h"
 
 #define TASKS_FILE "tasks.txt"
 #define REPORT_FILE "board.txt"
-#define INPUT_BUF_MAX 256
+#define LINE_SIZE 256
 
+/* Убираем перевод строки в конце */
 static void trim_newline(char *s) {
-    if (!s) {
-        return;
-    }
-    size_t len = strlen(s);
+    int len = (int)strlen(s);
     while (len > 0 && (s[len - 1] == '\n' || s[len - 1] == '\r')) {
-        s[--len] = '\0';
+        s[len - 1] = '\0';
+        len--;
     }
 }
 
-static bool read_line(const char *prompt, char *buf, size_t size) {
-    if (prompt) {
+/* Читаем строку. Возвращаем 0, если строки нет */
+static int read_line(const char *prompt, char *buf, int size) {
+    if (prompt != NULL) {
         printf("%s", prompt);
     }
-    if (!fgets(buf, (int)size, stdin)) {
-        return false;
+    if (fgets(buf, size, stdin) == NULL) {
+        return 0;
     }
     trim_newline(buf);
-    return true;
+    return 1;
 }
 
-static bool read_int_in_range(const char *prompt, int min_val, int max_val, int *out) {
-    char line[INPUT_BUF_MAX];
+/* Читаем целое число. Возвращаем 0, если это не число */
+static int read_int(const char *prompt, int *value) {
+    char line[LINE_SIZE];
+    char extra;
+
     if (!read_line(prompt, line, sizeof(line))) {
-        return false;
+        return 0;
     }
-    if (line[0] == '\0') {
-        return false;
+    /* "%d %c" не даст прочитать "12abc" как число 12 */
+    if (sscanf(line, "%d %c", value, &extra) != 1) {
+        return 0;
     }
-
-    errno = 0;
-    char *endptr = NULL;
-    long val = strtol(line, &endptr, 10);
-    if (errno != 0 || endptr == line) {
-        return false;
-    }
-    while (*endptr == ' ' || *endptr == '\t') {
-        endptr++;
-    }
-    if (*endptr != '\0') {
-        return false;
-    }
-    if (val < min_val || val > max_val) {
-        return false;
-    }
-
-    *out = (int)val;
-    return true;
+    return 1;
 }
 
-static bool read_priority(TaskPriority *out_prio) {
-    int p = 0;
-    if (!read_int_in_range("Приоритет (1 - LOW, 2 - MED, 3 - HIGH): ", 1, 3, &p)) {
-        return false;
+/* Спрашиваем приоритет: 1, 2 или 3 */
+static int read_priority(TaskPriority *prio) {
+    int p;
+
+    if (!read_int("Приоритет (1 - LOW, 2 - MED, 3 - HIGH): ", &p)) {
+        return 0;
     }
-    if (p == 1) *out_prio = PRIO_LOW;
-    else if (p == 2) *out_prio = PRIO_MED;
-    else *out_prio = PRIO_HIGH;
-    return true;
+    if (p == 1) {
+        *prio = PRIO_LOW;
+    } else if (p == 2) {
+        *prio = PRIO_MED;
+    } else if (p == 3) {
+        *prio = PRIO_HIGH;
+    } else {
+        return 0;
+    }
+    return 1;
 }
 
-static bool read_status(TaskStatus *out_status) {
-    int s = 0;
-    if (!read_int_in_range("Колонка (1 - ToDo, 2 - Work, 3 - Done): ", 1, 3, &s)) {
-        return false;
+/* Спрашиваем колонку: 1, 2 или 3 */
+static int read_status(TaskStatus *status) {
+    int s;
+
+    if (!read_int("Колонка (1 - ToDo, 2 - Work, 3 - Done): ", &s)) {
+        return 0;
     }
-    if (s == 1) *out_status = STATUS_TODO;
-    else if (s == 2) *out_status = STATUS_WORK;
-    else *out_status = STATUS_DONE;
-    return true;
+    if (s == 1) {
+        *status = STATUS_TODO;
+    } else if (s == 2) {
+        *status = STATUS_WORK;
+    } else if (s == 3) {
+        *status = STATUS_DONE;
+    } else {
+        return 0;
+    }
+    return 1;
 }
 
 static void print_menu(void) {
@@ -96,6 +95,7 @@ static void print_menu(void) {
 
 int main(void) {
     TaskBoard board;
+    int running = 1;
 
     if (!board_init(&board)) {
         fprintf(stderr, "Ошибка инициализации доски\n");
@@ -106,100 +106,86 @@ int main(void) {
         fprintf(stderr, "Предупреждение: не удалось загрузить %s, запущена пустая доска\n", TASKS_FILE);
     }
 
-    bool running = true;
     while (running) {
+        int choice;
+
         print_menu();
-        int choice = -1;
-        if (!read_int_in_range("Выберите пункт: ", 0, 8, &choice)) {
+        if (!read_int("Выберите пункт: ", &choice) || choice < 0 || choice > 8) {
             printf("Некорректный ввод. Введите число от 0 до 8.\n");
             continue;
         }
 
-        switch (choice) {
-            case 1:
-                view_print_board(&board);
-                break;
+        if (choice == 1) {
+            view_print_board(&board);
 
-            case 2: {
-                char title[TITLE_MAX];
-                char date[DATE_LEN + 1];
-                TaskPriority prio;
+        } else if (choice == 2) {
+            char title[TITLE_MAX];
+            char date[DATE_LEN + 1];
+            TaskPriority prio;
 
-                if (!read_line("Заголовок: ", title, sizeof(title)) || title[0] == '\0') {
-                    printf("Заголовок не должен быть пустым.\n");
-                    break;
-                }
-                if (!read_priority(&prio)) {
-                    printf("Некорректный приоритет.\n");
-                    break;
-                }
-                if (!read_line("Срок (YYYY-MM-DD): ", date, sizeof(date)) || strlen(date) != DATE_LEN) {
-                    printf("Ожидается дата в формате YYYY-MM-DD.\n");
-                    break;
-                }
-
-                if (board_add_task(&board, title, prio, date)) {
-                    printf("Задача добавлена.\n");
-                } else {
-                    printf("Не удалось добавить задачу.\n");
-                }
-                break;
+            if (!read_line("Заголовок: ", title, sizeof(title)) || title[0] == '\0') {
+                printf("Заголовок не должен быть пустым.\n");
+                continue;
+            }
+            if (!read_priority(&prio)) {
+                printf("Некорректный приоритет.\n");
+                continue;
+            }
+            if (!read_line("Срок (YYYY-MM-DD): ", date, sizeof(date)) || strlen(date) != DATE_LEN) {
+                printf("Ожидается дата в формате YYYY-MM-DD.\n");
+                continue;
             }
 
-            case 3: {
-                int id = 0;
-                TaskStatus next_status;
-                if (!read_int_in_range("ID задачи: ", 1, INT_MAX, &id)) {
-                    printf("Некорректный ID.\n");
-                    break;
-                }
-                if (!read_status(&next_status)) {
-                    printf("Некорректный статус.\n");
-                    break;
-                }
-                if (board_move_task(&board, id, next_status)) {
-                    printf("Задача #%d перенесена.\n", id);
-                } else {
-                    printf("Перенос не выполнен (проверьте ID и допустимость перехода).\n");
-                }
-                break;
+            if (board_add_task(&board, title, prio, date)) {
+                printf("Задача добавлена.\n");
+            } else {
+                printf("Не удалось добавить задачу.\n");
             }
 
-            case 4:
-                view_print_by_priority(&board);
-                break;
+        } else if (choice == 3) {
+            int id;
+            TaskStatus status;
 
-            case 5:
-                view_print_by_due_date(&board);
-                break;
+            if (!read_int("ID задачи: ", &id) || id < 1) {
+                printf("Некорректный ID.\n");
+                continue;
+            }
+            if (!read_status(&status)) {
+                printf("Некорректный статус.\n");
+                continue;
+            }
 
-            case 6:
-                view_print_overdue(&board, NULL);
-                break;
+            if (board_move_task(&board, id, status)) {
+                printf("Задача #%d перенесена.\n", id);
+            } else {
+                printf("Перенос не выполнен (проверьте ID и допустимость перехода).\n");
+            }
 
-            case 7:
-                if (view_export_board_report(&board, REPORT_FILE)) {
-                    printf("Отчет сохранен в %s.\n", REPORT_FILE);
-                } else {
-                    printf("Ошибка записи отчета в %s.\n", REPORT_FILE);
-                }
-                break;
+        } else if (choice == 4) {
+            view_print_by_priority(&board);
 
-            case 8:
-                if (board_save_to_file(&board, TASKS_FILE)) {
-                    printf("Изменения сохранены в %s.\n", TASKS_FILE);
-                } else {
-                    printf("Ошибка сохранения в %s.\n", TASKS_FILE);
-                }
-                break;
+        } else if (choice == 5) {
+            view_print_by_due_date(&board);
 
-            case 0:
-                running = false;
-                break;
+        } else if (choice == 6) {
+            view_print_overdue(&board, NULL);
 
-            default:
-                printf("Неизвестный пункт меню.\n");
-                break;
+        } else if (choice == 7) {
+            if (view_export_board_report(&board, REPORT_FILE)) {
+                printf("Отчет сохранен в %s.\n", REPORT_FILE);
+            } else {
+                printf("Ошибка записи отчета в %s.\n", REPORT_FILE);
+            }
+
+        } else if (choice == 8) {
+            if (board_save_to_file(&board, TASKS_FILE)) {
+                printf("Изменения сохранены в %s.\n", TASKS_FILE);
+            } else {
+                printf("Ошибка сохранения в %s.\n", TASKS_FILE);
+            }
+
+        } else if (choice == 0) {
+            running = 0;
         }
     }
 
