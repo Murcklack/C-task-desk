@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "board.h"
-#include "internal.h"
 
 bool parse_number(const char *text, long min, long max, long *out) {
     /* strtol сам пропускает пробелы и принимает знак, нам это не нужно */

@@ -54,4 +54,14 @@ void view_print_by_due_date(const TaskBoard *board);
 void view_print_overdue(const TaskBoard *board, const char *today_date);
 bool view_export_board_report(const TaskBoard *board, const char *filename);
 
+/* Общие функции storage.c и workflow.c */
+/* Число из одних цифр в диапазоне [min, max] */
+bool parse_number(const char *text, long min, long max, long *out);
+/* Существующая дата в формате YYYY-MM-DD */
+bool is_valid_date(const char *date);
+/* Непустой, помещается в Task.title, без '|' и управляющих символов */
+bool is_valid_title(const char *title);
+/* Добавляет копию задачи в конец массива, при нехватке места расширяет его */
+bool board_append(TaskBoard *board, const Task *task);
+
 #endif
